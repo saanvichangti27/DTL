@@ -1,0 +1,28 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Nunito", "Noto Sans Kannada", ui-sans-serif, system-ui, sans-serif;
+  --color-sand-50: #fdf8f1;
+  --color-sand-100: #f8efe2;
+  --color-sand-200: #efe1cc;
+  --color-sand-300: #e2cdae;
+  --color-ink-900: #2b2420;
+  --color-ink-700: #4d433c;
+  --color-ink-500: #7a6e64;
+  --color-teal-brand: #0f766e;
+  --color-teal-soft: #e0f2ef;
+  --color-clay: #c2541b;
+  --color-clay-soft: #fbe9dc;
+  --color-ai: #6d4bc4;
+  --color-ai-soft: #efe9fb;
+}
+
+html, body { background: var(--color-sand-50); color: var(--color-ink-900); }
+body { font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
+.lang-kn { font-family: "Noto Sans Kannada", var(--font-sans); line-height: 1.8; }
+
+@media print {
+  .no-print { display: none !important; }
+  html, body { background: #fff; }
+  .print-card { box-shadow: none !important; border: 1px solid #ddd !important; break-inside: avoid; }
+}
