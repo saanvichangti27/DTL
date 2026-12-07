@@ -14,14 +14,16 @@ import config
 import gemini_service
 from auth import (create_token, current_user, hash_password, public_user, require_doctor,
                   require_patient, verify_password)
+from access import final_finding, get_patient_for, get_study_for, norm_email
 from care_templates import care_plan_text, care_template
 from inference import analyzer, decode_image, encode_jpg, heat_to_rgba_png, overlay
+from notify import notify_patient
 from store import get_store, now_iso
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("dtl.api")
 
-app = FastAPI(title="DTL-XRay API", version="1.0.0")
+app = FastAPI(title="DTL-XRay API", version="2.0.0")
 app.add_middleware(CORSMiddleware, allow_origins=config.CORS_ORIGINS, allow_credentials=True,
                    allow_methods=["*"], allow_headers=["*"])
 
@@ -64,6 +66,7 @@ class PatientUpdate(BaseModel):
     age: int | None = Field(default=None, ge=0, le=130)
     gender: str | None = None
     phone: str | None = None
+    address: str | None = None
     notes: str | None = None
 
 
@@ -108,10 +111,6 @@ class ExplainIn(BaseModel):
 
 
 # ====================================================================== helpers
-def norm_email(e: str | None) -> str | None:
-    return e.strip().lower() if e else None
-
-
 def user_by_email(email: str):
     rows = get_store().find("users", email=norm_email(email))
     return rows[0] if rows else None
@@ -130,38 +129,6 @@ def link_patient_records(user):
     for p in s.find("patients", email=user["email"]):
         if not p.get("user_id"):
             s.update("patients", p["id"], {"user_id": user["id"]})
-
-
-def get_patient_for(user, patient_id):
-    p = get_store().get("patients", patient_id)
-    if not p:
-        raise HTTPException(404, "Patient not found")
-    if user["role"] == "doctor" and p["doctor_id"] == user["id"]:
-        return p
-    if user["role"] == "patient" and p.get("user_id") == user["id"]:
-        return p
-    raise HTTPException(404, "Patient not found")
-
-
-def get_study_for(user, study_id):
-    st = get_store().get("studies", study_id)
-    if not st:
-        raise HTTPException(404, "Study not found")
-    patient = get_patient_for(user, st["patient_id"])
-    if user["role"] == "patient" and st["status"] != "reviewed":
-        raise HTTPException(404, "Study not found")
-    return st, patient
-
-
-def final_finding(st) -> dict:
-    """The finding to show: doctor's review if present, else the AI suggestion."""
-    ai = st.get("ai_finding") or {}
-    rv = st.get("review")
-    if rv and rv.get("decision"):
-        return {"source": "doctor", "has_fracture": rv["has_fracture"], "label": rv["label"],
-                "notes": rv.get("notes"), "decision": rv["decision"], "ai": ai}
-    return {"source": "ai", "has_fracture": ai.get("has_fracture"), "label": ai.get("label"),
-            "band": ai.get("band"), "ai": ai}
 
 
 def file_token(study_id: str, kind: str, minutes=120) -> str:
@@ -405,6 +372,10 @@ def review(study_id: str, body: ReviewIn, doctor=Depends(require_doctor)):
     plan = st.get("care_plan") or {}
     if not plan.get("edited") and body.has_fracture != bool(ai.get("has_fracture")):
         patch["care_plan"] = care_template(st["body_part"], body.has_fracture)
+    if st["status"] != "reviewed":
+        notify_patient(p, "result", "Your X-ray result is ready",
+                       f"Dr. {doctor['name'].removeprefix('Dr. ')} has reviewed your {part.lower()} X-ray.",
+                       f"/me/studies/{study_id}")
     return study_out(get_store().update("studies", study_id, patch), p)
 
 
@@ -461,7 +432,7 @@ def explain(study_id: str, body: ExplainIn, user=Depends(current_user)):
                f"Finding ({who}): {f['label']}\n"
                + (f"Doctor's note: {f['notes']}\n" if f.get("notes") else "")
                + "\n" + care_plan_text(f["label"], st.get("care_plan") or {}))
-    result, new_cache = gemini_service.explain(content, body.lang, st.get("ai_text_cache") or {})
+    result, new_cache = gemini_service.explain(content, body.lang, st.get("ai_text_cache") or {}, "xray")
     if result["source"] == "gemini" and not result["cached"]:
         get_store().update("studies", study_id, {"ai_text_cache": new_cache})
     return result
@@ -518,3 +489,9 @@ def get_file(study_id: str, kind: str, ft: str = Query(...)):
         raise HTTPException(404, "Image not found")
     media = "image/png" if st[attr].endswith(".png") else "image/jpeg"
     return Response(data, media_type=media, headers={"Cache-Control": "private, max-age=3600"})
+
+
+# ====================================================================== portal (appointments, visits, ...)
+from portal import router as portal_router  # noqa: E402
+
+app.include_router(portal_router)

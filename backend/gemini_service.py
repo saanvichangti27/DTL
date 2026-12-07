@@ -1,8 +1,8 @@
 """Gemini text generation with strict usage limits, caching and template fallback.
 
-- Called only from an explicit user action (Explain / Kannada button).
+- Called only from an explicit user action (Explain / Kannada button) on an X-ray or a visit.
 - Results cached on the study per language + content hash, so repeats cost nothing.
-- Only finding + care-plan text is sent: no images, no names, no personal details.
+- Only clinical text is sent (finding, care plan, visit note): no images, no names, no personal details.
 """
 import hashlib
 import logging
@@ -51,18 +51,37 @@ def _reserve_call() -> str | None:
         return None
 
 
-def build_prompt(content: str, lang: str) -> str:
+_PROMPTS = {
+    # X-ray finding + care plan
+    "xray": {
+        "intro": "You help patients understand their bone X-ray result and their doctor's care plan.",
+        "sections": '"What this means", "What to do every day", "Get help right away if"',
+        "extra": "- If the finding came from AI and was not confirmed by a doctor, say the doctor will confirm it.",
+    },
+    # Signed clinic visit note
+    "visit": {
+        "intro": "You help patients understand the summary of their clinic visit, written by their doctor.",
+        "sections": '"Why you came", "What the doctor found", "What to do next"',
+        "extra": ("- For medicines, only say \"take your medicines exactly as written on your prescription\". "
+                  "Never name a medicine or a dose.\n"
+                  "- Medical terms must be explained in everyday words."),
+    },
+}
+
+
+def build_prompt(content: str, lang: str, kind: str = "xray") -> str:
     language = LANG_NAMES.get(lang, "English")
-    return f"""You help patients understand their bone X-ray result and their doctor's care plan.
+    p = _PROMPTS.get(kind, _PROMPTS["xray"])
+    return f"""{p['intro']}
 
 Rewrite the information below for a patient, in simple {language} that a 12-year-old could follow.
 Rules:
 - Use exactly three short sections with these headings (translated to {language}):
-  "What this means", "What to do every day", "Get help right away if".
+  {p['sections']}.
 - Keep it under 220 words. Use short bullet points.
 - Do NOT add any new diagnosis, medicine names or doses.
-- Do NOT contradict the care plan. If something is unclear, say "ask your doctor".
-- If the finding came from AI and was not confirmed by a doctor, say the doctor will confirm it.
+- Do NOT contradict the doctor. If something is unclear, say "ask your doctor".
+{p['extra']}
 
 Information:
 {content}
@@ -88,25 +107,27 @@ def _call_gemini(prompt: str) -> str:
     return text
 
 
-def explain(content: str, lang: str, cache: dict) -> tuple[dict, dict]:
-    """Returns (result, updated_cache). result = {text, source, cached, notice}."""
+def explain(content: str, lang: str, cache: dict, kind: str = "xray") -> tuple[dict, dict]:
+    """Returns (result, updated_cache). result = {text, source, cached, notice}.
+
+    kind selects the prompt: "xray" (finding + care plan) or "visit" (visit summary)."""
     key = cache_key(lang, content)
     if key in cache:
         return {**cache[key], "cached": True}, cache
 
     fallback = {"text": content, "source": "template", "cached": False, "lang": "en"}
     if not is_configured():
-        return {**fallback, "notice": "AI explanation is not set up; showing the care guide."}, cache
+        return {**fallback, "notice": "AI explanation is not set up; showing the doctor's text."}, cache
 
     reason = _reserve_call()
     if reason:
-        return {**fallback, "notice": f"AI explanation unavailable ({reason}); showing the care guide."}, cache
+        return {**fallback, "notice": f"AI explanation unavailable ({reason}); showing the doctor's text."}, cache
 
     try:
-        text = _call_gemini(build_prompt(content, lang))
+        text = _call_gemini(build_prompt(content, lang, kind))
     except Exception as e:
         log.warning("Gemini call failed: %s", e)
-        return {**fallback, "notice": "AI explanation is temporarily unavailable; showing the care guide."}, cache
+        return {**fallback, "notice": "AI explanation is temporarily unavailable; showing the doctor's text."}, cache
 
     entry = {"text": text, "source": "gemini", "lang": lang, "created": time.time()}
     new_cache = {**cache, key: entry}

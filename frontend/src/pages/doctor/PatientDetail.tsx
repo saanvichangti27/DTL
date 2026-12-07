@@ -1,27 +1,63 @@
-import { ArrowLeft, ImageUp, KeyRound, Pencil, ScanLine, Upload } from "lucide-react";
+import { ArrowLeft, CalendarDays, CalendarPlus, ChevronRight, FileUp, HeartPulse, ImageUp, KeyRound, Pencil, Pill, Stethoscope, Upload } from "lucide-react";
 import { useRef, useState, type FormEvent } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { AppointmentLine, BookModal } from "../../components/Appointments";
+import { DocumentList, UploadDocModal } from "../../components/Documents";
+import { MedicalEditModal, MedicalSummary, VitalsTable } from "../../components/Medical";
+import { RxEditorModal, RxSummary } from "../../components/Prescriptions";
 import { BodyPartPicker } from "../../components/BodyPartPicker";
 import { BandPill, DemoChip, SourceBadge } from "../../components/Badges";
 import { Button, Card, Empty, ErrorNote, Field, Input, Modal, Select, Spinner, Textarea } from "../../components/ui";
-import { api, fileUrl, type BodyPart, type Patient, type Study } from "../../lib/api";
-import { formatDate, todayISO, useApi } from "../../lib/hooks";
+import { api, fileUrl, type BodyPart, type Chart, type Patient, type Study, type Visit } from "../../lib/api";
+import { formatDate, formatSlot, todayISO, useAction, useApi } from "../../lib/hooks";
+
+type Tab = "xrays" | "visits" | "appointments" | "prescriptions" | "documents" | "vitals";
 
 export default function PatientDetail() {
   const { id } = useParams();
+  const nav = useNavigate();
+  const [params, setParams] = useSearchParams();
+  const tab = (params.get("tab") as Tab) || "xrays";
   const { data: p, error, loading, reload } = useApi<Patient>(`/patients/${id}`);
+  const { data: chart, reload: reloadChart } = useApi<Chart>(`/patients/${id}/chart`);
   const [edit, setEdit] = useState(false);
   const [acct, setAcct] = useState(false);
+  const [medEdit, setMedEdit] = useState(false);
+  const [book, setBook] = useState(!!params.get("book"));
+  const [rx, setRx] = useState(false);
+  const [upload, setUpload] = useState(false);
+  const { busy, error: actErr, run } = useAction();
 
   if (loading && !p) return <Spinner />;
   if (!p) return <ErrorNote>{error ?? "Patient not found"}</ErrorNote>;
+  const setTab = (t: Tab) => setParams(t === "xrays" ? {} : { tab: t }, { replace: true });
+  const newVisit = async () => {
+    const v = await run("visit", () => api<Visit>(`/patients/${p.id}/visits`, { body: {} }));
+    if (v) nav(`/doctor/visits/${v.id}`);
+  };
+  const upcoming = chart?.appointments.filter((a) => a.status === "booked" && !a.is_past).reverse() ?? [];
+  const tabs: { id: Tab; label: string; n?: number }[] = [
+    { id: "xrays", label: "X-rays", n: p.studies?.length },
+    { id: "visits", label: "Visits", n: chart?.visits.length },
+    { id: "appointments", label: "Appointments", n: chart?.appointments.length },
+    { id: "prescriptions", label: "Prescriptions", n: chart?.prescriptions.length },
+    { id: "documents", label: "Documents", n: chart?.documents.length },
+    { id: "vitals", label: "Vitals", n: chart?.vitals.length },
+  ];
 
   return (
     <div className="flex flex-col gap-6">
       <Link to="/doctor/patients" className="inline-flex items-center gap-1 text-sm font-semibold text-ink-500 hover:text-ink-900">
         <ArrowLeft className="h-4 w-4" /> Patients
       </Link>
-      <div className="grid gap-6 lg:grid-cols-[1fr_1.2fr]">
+      <div className="flex flex-wrap gap-2">
+        <Button onClick={newVisit} busy={busy === "visit"}><Stethoscope className="h-4 w-4" /> New visit note</Button>
+        <Button variant="secondary" onClick={() => setBook(true)}><CalendarPlus className="h-4 w-4" /> Book appointment</Button>
+        <Button variant="secondary" onClick={() => setRx(true)}><Pill className="h-4 w-4" /> Prescribe</Button>
+        <Button variant="secondary" onClick={() => setUpload(true)}><FileUp className="h-4 w-4" /> Add document</Button>
+      </div>
+      <ErrorNote>{actErr}</ErrorNote>
+      <div className="grid gap-6 lg:grid-cols-[1fr_1.4fr]">
         <div className="flex flex-col gap-6">
           <Card
             title={p.name}
@@ -32,11 +68,12 @@ export default function PatientDetail() {
               <Info k="Gender" v={p.gender || "—"} />
               <Info k="Phone" v={p.phone || "—"} />
               <Info k="Email" v={p.email || "—"} />
-              <div className="col-span-2"><Info k="Notes" v={p.notes || "—"} /></div>
+              <div className="col-span-2"><Info k="Address" v={p.address || "—"} /></div>
+              <div className="col-span-2"><Info k="Notes (doctor only)" v={p.notes || "—"} /></div>
             </dl>
             <div className="mt-4 flex items-center justify-between rounded-xl bg-sand-100 px-3 py-2 text-sm">
               {p.has_login ? (
-                <span className="inline-flex items-center gap-2 font-semibold text-teal-brand"><KeyRound className="h-4 w-4" /> Patient can sign in and see reviewed results</span>
+                <span className="inline-flex items-center gap-2 font-semibold text-teal-brand"><KeyRound className="h-4 w-4" /> Patient can sign in to the portal</span>
               ) : (
                 <>
                   <span className="text-ink-700">No patient login yet</span>
@@ -44,22 +81,83 @@ export default function PatientDetail() {
                 </>
               )}
             </div>
+            {upcoming.length > 0 && (
+              <div className="mt-3 flex items-center gap-2 rounded-xl bg-teal-soft px-3 py-2 text-sm font-semibold text-teal-brand">
+                <CalendarDays className="h-4 w-4" /> Next: {formatSlot(upcoming[0].starts_at)} · {upcoming[0].kind_label}
+              </div>
+            )}
+          </Card>
+          <Card title="Medical record" icon={<HeartPulse className="h-5 w-5 text-teal-brand" />}
+            action={<Button variant="ghost" size="sm" onClick={() => setMedEdit(true)}><Pencil className="h-4 w-4" /> Edit</Button>}>
+            <MedicalSummary medical={chart?.medical}
+              extraMeds={chart?.prescriptions.some((r) => r.is_current) ? (
+                <div className="mt-1 text-xs text-teal-brand">Prescribed here: {chart.prescriptions.filter((r) => r.is_current).flatMap((r) => r.items.map((i) => i.medicine)).join(", ")}</div>
+              ) : null} />
           </Card>
           <UploadCard patientId={p.id} />
         </div>
 
-        <Card title={`X-rays (${p.studies?.length ?? 0})`} icon={<ScanLine className="h-5 w-5 text-teal-brand" />}>
-          {!p.studies?.length ? (
+        <Card>
+          <div className="-mx-1 mb-4 flex gap-1 overflow-x-auto px-1 pb-1 [scrollbar-width:none]">
+            {tabs.map((t) => (
+              <button key={t.id} onClick={() => setTab(t.id)}
+                className={`shrink-0 rounded-xl px-3 py-1.5 text-sm font-bold ${tab === t.id ? "bg-teal-soft text-teal-brand" : "text-ink-700 hover:bg-sand-100"}`}>
+                {t.label}{t.n ? <span className="ml-1 text-xs opacity-70">{t.n}</span> : null}
+              </button>
+            ))}
+          </div>
+          {tab === "xrays" && (!p.studies?.length ? (
             <Empty icon={<ImageUp className="h-8 w-8" />} title="No X-rays yet">Upload the first X-ray using the form.</Empty>
           ) : (
-            <ol className="relative flex flex-col gap-3 border-l-2 border-sand-200 pl-5">
+            <ol className="relative ml-2 flex flex-col gap-3 border-l-2 border-sand-200 pl-5">
               {p.studies.map((s) => <StudyRow key={s.id} s={s} />)}
             </ol>
-          )}
+          ))}
+          {tab !== "xrays" && !chart && <Spinner />}
+          {tab === "visits" && chart && (!chart.visits.length ? (
+            <Empty icon={<Stethoscope className="h-8 w-8" />} title="No visit notes yet">Start one with "New visit note", or from an appointment on the schedule.</Empty>
+          ) : (
+            <ul className="flex flex-col gap-2">
+              {chart.visits.map((v) => (
+                <li key={v.id}><Link to={`/doctor/visits/${v.id}`} className="flex items-center gap-3 rounded-2xl border border-sand-200 p-3 hover:bg-sand-50">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2 text-xs font-semibold text-ink-500">{formatDate(v.visit_date)} · {v.doctor_name}
+                      {v.status === "draft" ? <span className="rounded-full bg-clay-soft px-2 py-0.5 text-[11px] font-bold text-clay">Draft</span> : <span className="rounded-full bg-teal-soft px-2 py-0.5 text-[11px] font-bold text-teal-brand">Signed</span>}
+                    </div>
+                    <div className="truncate font-bold">{v.diagnosis || v.complaint || "No details yet"}</div>
+                  </div>
+                  <ChevronRight className="h-5 w-5 text-ink-500" />
+                </Link></li>
+              ))}
+            </ul>
+          ))}
+          {tab === "appointments" && chart && (!chart.appointments.length ? (
+            <Empty icon={<CalendarDays className="h-8 w-8" />} title="No appointments" />
+          ) : (
+            <ul className="flex flex-col gap-2">
+              {chart.appointments.map((a) => (
+                <li key={a.id} className="rounded-2xl border border-sand-200 p-3">
+                  <Link to={`/doctor/schedule?date=${a.starts_at.slice(0, 10)}`}><AppointmentLine a={a} /></Link>
+                </li>
+              ))}
+            </ul>
+          ))}
+          {tab === "prescriptions" && chart && (!chart.prescriptions.length ? (
+            <Empty icon={<Pill className="h-8 w-8" />} title="No prescriptions" />
+          ) : (
+            <div className="flex flex-col gap-2">{chart.prescriptions.map((r) => <RxSummary key={r.id} rx={r} />)}</div>
+          ))}
+          {tab === "documents" && chart && <DocumentList docs={chart.documents} onChanged={reloadChart} emptyText="Lab reports, outside scans and discharge papers appear here. The patient can upload too." />}
+          {tab === "vitals" && chart && <VitalsTable rows={chart.vitals} />}
         </Card>
       </div>
       <EditPatientModal open={edit} onClose={() => setEdit(false)} p={p} onSaved={reload} />
       <AccountModal open={acct} onClose={() => setAcct(false)} p={p} onSaved={reload} />
+      {chart && <MedicalEditModal open={medEdit} onClose={() => setMedEdit(false)} patientId={p.id} medical={chart.medical} onSaved={reloadChart} />}
+      <BookModal open={book} onClose={() => { setBook(false); if (params.get("book")) setParams({}, { replace: true }); }} patientId={p.id} role="doctor"
+        initialDate={params.get("book")} studyId={params.get("study")} onDone={() => { reloadChart(); setTab("appointments"); }} />
+      <RxEditorModal open={rx} onClose={() => setRx(false)} patientId={p.id} allergies={chart?.medical.allergies ?? []} onSaved={() => { reloadChart(); setTab("prescriptions"); }} />
+      <UploadDocModal open={upload} onClose={() => setUpload(false)} patientId={p.id} onDone={() => { reloadChart(); setTab("documents"); }} />
     </div>
   );
 }
@@ -180,7 +278,7 @@ function UploadCard({ patientId }: { patientId: string }) {
 }
 
 function EditPatientModal({ open, onClose, p, onSaved }: { open: boolean; onClose: () => void; p: Patient; onSaved: () => void }) {
-  const [f, setF] = useState({ name: p.name, age: p.age?.toString() ?? "", gender: p.gender ?? "", phone: p.phone ?? "", notes: p.notes ?? "" });
+  const [f, setF] = useState({ name: p.name, age: p.age?.toString() ?? "", gender: p.gender ?? "", phone: p.phone ?? "", address: p.address ?? "", notes: p.notes ?? "" });
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
@@ -188,7 +286,7 @@ function EditPatientModal({ open, onClose, p, onSaved }: { open: boolean; onClos
     e.preventDefault();
     setBusy(true);
     try {
-      await api(`/patients/${p.id}`, { method: "PUT", body: { name: f.name, age: f.age ? Number(f.age) : null, gender: f.gender || null, phone: f.phone || null, notes: f.notes || null } });
+      await api(`/patients/${p.id}`, { method: "PUT", body: { name: f.name, age: f.age ? Number(f.age) : null, gender: f.gender || null, phone: f.phone || null, address: f.address || null, notes: f.notes || null } });
       onSaved();
       onClose();
     } catch (e) {
@@ -208,6 +306,7 @@ function EditPatientModal({ open, onClose, p, onSaved }: { open: boolean; onClos
           </Field>
         </div>
         <Field label="Phone"><Input value={f.phone} onChange={set("phone")} /></Field>
+        <Field label="Address"><Input value={f.address} onChange={set("address")} /></Field>
         <Field label="Notes (doctor only)"><Textarea rows={2} value={f.notes} onChange={set("notes")} /></Field>
         <ErrorNote>{err}</ErrorNote>
         <Button type="submit" busy={busy}>Save</Button>

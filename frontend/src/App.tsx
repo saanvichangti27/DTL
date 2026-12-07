@@ -12,8 +12,15 @@ import PatientDetail from "./pages/doctor/PatientDetail";
 import Review from "./pages/doctor/Review";
 import PatientHome from "./pages/patient/PatientHome";
 import PatientStudy from "./pages/patient/PatientStudy";
+import PatientAppointments from "./pages/patient/PatientAppointments";
+import PatientMedicines from "./pages/patient/PatientMedicines";
+import PatientRecord from "./pages/patient/PatientRecord";
+import { PatientVisit, PatientVisits } from "./pages/patient/PatientVisits";
+import PrescriptionPage from "./pages/PrescriptionPage";
+import Schedule from "./pages/doctor/Schedule";
+import VisitPage from "./pages/doctor/VisitPage";
 
-const home = (role?: Role) => (role === "doctor" ? "/doctor/queue" : "/me");
+const home = (role?: Role) => (role === "doctor" ? "/doctor/schedule" : "/me");
 
 function Guard({ role, children }: { role?: Role; children: ReactNode }) {
   const { user, loading } = useAuth();
@@ -32,7 +39,9 @@ export default function App() {
       <Route path="/register" element={user ? <Navigate to={home(user.role)} replace /> : <AuthPage register />} />
 
       <Route element={<Guard role="doctor"><DoctorLayout /></Guard>}>
+        <Route path="/doctor/schedule" element={<Schedule />} />
         <Route path="/doctor/queue" element={<Queue />} />
+        <Route path="/doctor/visits/:id" element={<VisitPage />} />
         <Route path="/doctor/patients" element={<Patients />} />
         <Route path="/doctor/patients/:id" element={<PatientDetail />} />
         <Route path="/doctor/studies/:id" element={<Review />} />
@@ -41,9 +50,15 @@ export default function App() {
       <Route element={<Guard role="patient"><PatientLayout /></Guard>}>
         <Route path="/me" element={<PatientHome />} />
         <Route path="/me/studies/:id" element={<PatientStudy />} />
+        <Route path="/me/appointments" element={<PatientAppointments />} />
+        <Route path="/me/visits" element={<PatientVisits />} />
+        <Route path="/me/visits/:id" element={<PatientVisit />} />
+        <Route path="/me/medicines" element={<PatientMedicines />} />
+        <Route path="/me/record" element={<PatientRecord />} />
       </Route>
 
       <Route path="/report/:id" element={<Guard><ReportPage /></Guard>} />
+      <Route path="/prescriptions/:id" element={<Guard><PrescriptionPage /></Guard>} />
       <Route path="*" element={<Navigate to={user ? home(user.role) : "/login"} replace />} />
     </Routes>
   );

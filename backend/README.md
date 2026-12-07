@@ -17,7 +17,7 @@ Edit `.env`:
 - `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`: optional. If left empty, data is saved locally in `backend/data/`
 - `GEMINI_API_KEY`: optional. If left empty, the "Explain" button shows the care guide text instead
 
-If using Supabase, run `schema.sql` once in the Supabase SQL editor. It creates the tables and the private `xrays` storage bucket.
+If using Supabase, run `schema.sql` in the Supabase SQL editor. It creates the tables and the private `xrays` storage bucket. It is safe to re-run, and **must be re-run when upgrading from v1**, because it adds the portal tables (appointments, visits, prescriptions, documents, notifications) and columns.
 
 ## 2. Run
 
@@ -49,6 +49,8 @@ Until the model files are there, `AI_DEMO_MODE=true` returns clearly-labelled fa
 | Files saved | `original.jpg`, `heatmap.png` (transparent, for the opacity slider), `overlay.jpg` (for reports) |
 
 ## 5. API overview
+
+The portal routes (schedule, appointments, visits, medical record, prescriptions, documents, notifications) are in `portal.py` and listed in [docs/PROJECT_DETAILS.md](../docs/PROJECT_DETAILS.md#72-api-endpoints). The X-ray routes are below.
 
 | Method | Path | Who | Purpose |
 |---|---|---|---|

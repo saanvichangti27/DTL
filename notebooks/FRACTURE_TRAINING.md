@@ -11,8 +11,8 @@ Output: `fracture_best.pt` (YOLOv8s, 1 class `fracture`) + `fracture_metrics.jso
 2. **+ Add Input** → attach both datasets:
    - Bone Fracture Detection (YOLOv8, 7 classes: elbow positive, fingers positive, forearm fracture, humerus, humerus fracture, shoulder fracture, wrist positive)
    - GRAZPEDWRI-DX
-3. **Settings:** Accelerator → **GPU T4 x2** (or P100); Internet → **On**.
-4. Paste each block below into its **own code cell**, in order.
+3. **Settings:** Accelerator → **GPU T4 x2**; Internet → **On**. Don't pick P100: Kaggle's current PyTorch (CUDA 13) no longer supports it.
+4. **File → Import Notebook** → upload `dtl-fracture-yolo.ipynb` (same cells as below). Or paste each block below into its own code cell, in order.
 5. Run **Cells 1–4 manually** first and check the printed dataset roots and class names. If needed, set `GRAZ_ROOT` / `ROBO_ROOT` by hand in Cell 4.
 6. Click **Save Version → Save & Run All (Commit)**. Training then runs in the background for about 3 hours, even if you close the browser.
 7. When it is done, open the **Output** tab and download everything in `outputs/`.
@@ -293,7 +293,7 @@ def show_samples(n=8):
 show_samples()
 ```
 
-## Cell 10 — Train
+## Cell 10 — Train (skipped automatically if a trained model already exists)
 ```python
 # Kaggle's image has a newer Ray installed, which breaks ultralytics' Ray Tune callback
 # ("ray.train._internal.session has no attribute '_get_session'"). We don't use Ray, so turn it off.
@@ -302,29 +302,45 @@ settings.update({"raytune": False})
 import ultralytics.utils.callbacks.raytune as _rt
 _rt.callbacks = {}
 
-model = YOLO("yolov8s.pt")   # COCO-pretrained start
-model.train(
-    data=str(DATA_YAML), imgsz=IMG_SIZE, epochs=EPOCHS, time=TRAIN_HOURS,
-    patience=15, batch=BATCH, device=DEVICE, workers=4, seed=SEED,
-    project=str(WORK / "runs"), name="fracture", exist_ok=True,
-    cos_lr=True, close_mosaic=5,
-    # X-rays are grayscale: no hue/saturation jitter
-    hsv_h=0.0, hsv_s=0.0, hsv_v=0.3,
-    degrees=10, translate=0.1, scale=0.4, fliplr=0.5,
-    plots=True,
-)
 BEST = WORK / "runs" / "fracture" / "weights" / "best.pt"
+# If you uploaded a best.pt as an input instead, point BEST at it, e.g.:
+# BEST = Path("/kaggle/input/<your-upload>/best.pt")
+
+FORCE_RETRAIN = False   # True = train again even if best.pt already exists
+
+if BEST.exists() and not FORCE_RETRAIN:
+    print("Found trained model, SKIPPING training:", BEST)
+else:
+    model = YOLO("yolov8s.pt")   # COCO-pretrained start
+    model.train(
+        data=str(DATA_YAML), imgsz=IMG_SIZE, epochs=EPOCHS, time=TRAIN_HOURS,
+        patience=15, batch=BATCH, device=DEVICE, workers=4, seed=SEED,
+        project=str(WORK / "runs"), name="fracture", exist_ok=True,
+        cos_lr=True, close_mosaic=5,
+        # X-rays are grayscale: no hue/saturation jitter
+        hsv_h=0.0, hsv_s=0.0, hsv_v=0.3,
+        degrees=10, translate=0.1, scale=0.4, fliplr=0.5,
+        plots=True,
+    )
 print("Best weights:", BEST, BEST.exists())
+assert BEST.exists(), "best.pt not found - training did not finish"
 ```
 > In the training log, check the line `Scanning ... N images, M backgrounds`. N should match the train count from Cell 8. If it says 0 images or corrupt files, set `COPY_IMAGES = True` in Cell 2 and run again.
 
 ## Cell 11 — Box accuracy (mAP) on val and test
 ```python
+import gc
+# Free the GPU memory still held by the training run (model, optimizer, EMA).
+if "model" in globals():
+    del model
+gc.collect(); torch.cuda.empty_cache()
+
 best_model = YOLO(str(BEST))
 metrics = {"box": {}}
 for split in ["val", "test"]:
     r = best_model.val(data=str(DATA_YAML), split=split, imgsz=IMG_SIZE,
-                       batch=BATCH, device=DEVICE, plots=False, verbose=False)
+                       batch=16, device=DEVICE, plots=False, verbose=False)
+    torch.cuda.empty_cache()
     metrics["box"][split] = {"mAP50": float(r.box.map50), "mAP50_95": float(r.box.map),
                              "precision": float(r.box.mp), "recall": float(r.box.mr)}
 print(json.dumps(metrics["box"], indent=2))
@@ -332,14 +348,66 @@ print(json.dumps(metrics["box"], indent=2))
 
 ## Cell 12 — Pick the "fracture / no fracture" threshold on the validation set
 ```python
+import gc
 from sklearn.metrics import roc_auc_score
 
-def image_scores(split):
+gc.collect(); torch.cuda.empty_cache()
+
+def load_small(path, max_side=IMG_SIZE):
+    """Read an image (BGR) and shrink it so its longest side is IMG_SIZE - the size YOLO
+    works at anyway. Guarantees a small input, so predict can never ask for a huge GPU buffer.
+    Returns (image or None if unreadable, scale factor)."""
+    img = cv2.imread(path)
+    if img is None:
+        return None, 1.0
+    h, w = img.shape[:2]
+    s = min(max_side / max(h, w), 1.0)
+    if s < 1.0:
+        img = cv2.resize(img, (round(w * s), round(h * s)), interpolation=cv2.INTER_LINEAR)
+    return img, s
+
+_cpu_model = None
+unreadable = []
+
+def _score_paths(paths, device):
+    global _cpu_model
+    if device == "cpu":
+        if _cpu_model is None:
+            _cpu_model = YOLO(str(BEST))   # separate copy: the GPU predictor can't switch device
+        m = _cpu_model
+    else:
+        m = best_model
+    out = []
+    for p in paths:
+        img, _ = load_small(p)
+        if img is None:                    # broken file/symlink: count it, score as "no fracture"
+            unreadable.append(p); out.append(0.0); continue
+        with torch.no_grad():
+            res = m.predict(source=img, conf=0.01, imgsz=IMG_SIZE, device=device,
+                            verbose=False, half=(device != "cpu"))[0]
+        out.append(float(res.boxes.conf.max()) if len(res.boxes) else 0.0)
+        del res
+    return out
+
+def image_scores(split, chunk=8):
+    """Predict a few images at a time so GPU memory never builds up.
+    If a chunk still runs out of GPU memory, that chunk is redone on the CPU."""
     recs = [r for r in records if r["split"] == split and not r["dup"]]
     scores = []
-    for res in best_model.predict(source=[r["img"] for r in recs], stream=True, conf=0.01,
-                                  imgsz=IMG_SIZE, device=DEVICE, verbose=False, batch=16):
-        scores.append(float(res.boxes.conf.max()) if len(res.boxes) else 0.0)
+    for i in range(0, len(recs), chunk):
+        paths = [r["img"] for r in recs[i:i + chunk]]
+        try:
+            scores += _score_paths(paths, DEVICE)
+        except torch.cuda.OutOfMemoryError:
+            gc.collect(); torch.cuda.empty_cache()
+            print(f"  GPU out of memory on chunk {i}, using CPU for it")
+            scores += _score_paths(paths, "cpu")
+        if i % 400 == 0:
+            torch.cuda.empty_cache()
+            print(f"  {split}: {i}/{len(recs)}")
+    torch.cuda.empty_cache()
+    if unreadable:
+        print(f"  WARNING: {len(unreadable)} unreadable images so far (scored 0), e.g. {unreadable[:3]}")
     return recs, np.array(scores), np.array([r["has_fracture"] for r in recs], dtype=int)
 
 def binary_stats(y, s, t):
@@ -434,11 +502,14 @@ demo = []
 for part in ["wrist", "elbow", "shoulder"]:
     cands = [r for r in test_recs if r["part"] == part and r["has_fracture"]]
     demo += random.sample(cands, min(2, len(cands)))
+assert demo, "No fracture-positive test images found for the heatmap demo"
+torch.cuda.empty_cache()
 fig, axes = plt.subplots(len(demo), 2, figsize=(8, 4 * len(demo)))
 for row, r in zip(np.atleast_2d(axes), demo):
     img = cv2.cvtColor(cv2.imread(r["img"]), cv2.COLOR_BGR2RGB)
-    res = best_model.predict(r["img"], conf=THR, imgsz=IMG_SIZE, device=DEVICE, verbose=False)[0]
-    boxes = [(*b.xyxy[0].tolist(), float(b.conf)) for b in res.boxes]
+    small, s = load_small(r["img"])        # predict on the small copy, scale boxes back up
+    res = best_model.predict(small, conf=THR, imgsz=IMG_SIZE, device=DEVICE, verbose=False)[0]
+    boxes = [(*[v / s for v in b.xyxy[0].tolist()], float(b.conf)) for b in res.boxes]
     heat = fracture_heatmap(img, boxes, eigencam(img))
     row[0].imshow(img); row[0].set_title(f"{r['part']} - original"); row[0].axis("off")
     row[1].imshow(overlay(img, heat)); row[1].axis("off")
@@ -487,5 +558,8 @@ print(sorted(os.listdir(OUTPUTS)))
 | "Could not pair GRAZ images with YOLO label .txt files" | That Kaggle copy has no YOLO labels; pick a GRAZPEDWRI-DX copy that includes the `yolov5/labels` folder |
 | Training log shows 0 images / corrupt | Set `COPY_IMAGES = True` in Cell 2 |
 | `AttributeError: ... ray.train._internal.session ... '_get_session'` after epoch 1 | Ray Tune callback clash; the first lines of Cell 10 disable it. Re-run Cell 10 |
-| Out of GPU memory | Lower `BATCH` to 16 |
+| `no kernel image is available` / CUDA capability error | You picked P100; switch Accelerator to **GPU T4 x2** |
+| Out of GPU memory in Cell 10 | Lower `BATCH` to 16 |
+| `CUDA out of memory` in Cell 12/13 | Use the chunked `image_scores` in Cell 12 (current version). Cell 10 skips training when `best.pt` already exists, so Run All is safe |
+| Want to train again from scratch | Set `FORCE_RETRAIN = True` in Cell 10 |
 | Not finished in time | Lower `TRAIN_HOURS` or `GRAZ_MAX_TRAIN` |

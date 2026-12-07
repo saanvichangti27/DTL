@@ -1,5 +1,7 @@
 # DTL-XRay — Bone X-Ray Fracture Care Platform
 
+> This is the original v1 build guide. For the current v2 portal (appointments, visits, prescriptions, documents, notifications), see [PROJECT_DETAILS.md](PROJECT_DETAILS.md).
+
 > Project description, scope, architecture and step-by-step build guide.
 
 ---

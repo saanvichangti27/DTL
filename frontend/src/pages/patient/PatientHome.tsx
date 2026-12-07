@@ -1,13 +1,14 @@
-import { CalendarClock, ChevronRight, ClipboardList, Hourglass } from "lucide-react";
+import { CalendarClock, CalendarDays, CalendarPlus, ChevronRight, ClipboardList, Hourglass, Pill, Stethoscope } from "lucide-react";
+import { AppointmentLine } from "../../components/Appointments";
 import { Link } from "react-router-dom";
 import { DoctorBadge } from "../../components/Badges";
 import { BodyPartPicker } from "../../components/BodyPartPicker";
 import { Empty, ErrorNote, Spinner } from "../../components/ui";
-import { fileUrl, type Study } from "../../lib/api";
+import { fileUrl, type MyOverview, type Study } from "../../lib/api";
 import { useAuth } from "../../lib/auth";
 import { daysUntil, formatDate, todayISO, useApi } from "../../lib/hooks";
 
-export function FollowupLine({ fu }: { fu: Study["followup"] }) {
+export function FollowupLine({ fu, bookHref }: { fu: Study["followup"]; bookHref?: string }) {
   if (!fu?.due_date && !fu?.note) return null;
   const d = daysUntil(fu.due_date);
   const when = d == null ? "" : d === 0 ? "Today" : d === 1 ? "Tomorrow" : d > 1 ? `In ${d} days` : `${-d} days ago`;
@@ -18,6 +19,9 @@ export function FollowupLine({ fu }: { fu: Study["followup"] }) {
         <div className="font-extrabold">{fu.note || "Next visit"}</div>
         <div className="text-sm text-ink-500">{fu.due_date ? `${formatDate(fu.due_date)}${when ? ` · ${when}` : ""}` : "Date to be confirmed"}</div>
       </div>
+      {bookHref && d != null && d >= 0 && (
+        <Link to={bookHref} className="ml-auto inline-flex shrink-0 items-center gap-1 rounded-xl bg-teal-brand px-3 py-1.5 text-sm font-bold text-white"><CalendarPlus className="h-4 w-4" /> Book</Link>
+      )}
     </div>
   );
 }
@@ -25,8 +29,11 @@ export function FollowupLine({ fu }: { fu: Study["followup"] }) {
 export default function PatientHome() {
   const { user } = useAuth();
   const { data, error, loading } = useApi<Study[]>("/me/studies");
+  const { data: ov } = useApi<MyOverview>("/me/overview");
 
   if (loading && !data) return <Spinner />;
+  const next = ov?.upcoming[0];
+  const followupBooked = (s: Study) => !!ov?.upcoming.some((a) => a.study_id === s.id || a.starts_at.slice(0, 10) === s.followup?.due_date);
   const latest = data?.[0];
   const rest = data?.slice(1) ?? [];
   const today = todayISO();
@@ -39,8 +46,40 @@ export default function PatientHome() {
       </div>
       <ErrorNote>{error}</ErrorNote>
 
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-3 sm:grid-cols-2">
+        <Link to="/me/appointments" className="min-w-0 rounded-3xl border border-sand-200 bg-white p-4 shadow-sm hover:shadow-md sm:col-span-2">
+          <div className="mb-2 flex items-center justify-between">
+            <span className="flex items-center gap-2 text-sm font-extrabold uppercase tracking-wide text-ink-500"><CalendarDays className="h-4 w-4" /> Next appointment</span>
+            <ChevronRight className="h-5 w-5 text-ink-500" />
+          </div>
+          {next ? <AppointmentLine a={next} showDoctor /> : (
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-sm text-ink-500">Nothing booked.</span>
+              <span className="inline-flex items-center gap-1 rounded-xl bg-teal-brand px-3 py-1.5 text-sm font-bold text-white"><CalendarPlus className="h-4 w-4" /> Book a visit</span>
+            </div>
+          )}
+        </Link>
+        <Link to="/me/medicines" className="flex items-center gap-3 rounded-3xl border border-sand-200 bg-white p-4 shadow-sm hover:shadow-md">
+          <Pill className="h-7 w-7 shrink-0 text-teal-brand" />
+          <div className="min-w-0 flex-1">
+            <div className="font-extrabold">Medicines</div>
+            <div className="truncate text-sm text-ink-500">
+              {ov?.current_prescriptions.length ? ov.current_prescriptions.flatMap((r) => r.items.map((i) => i.medicine)).join(", ") : "No current medicines"}
+            </div>
+          </div>
+        </Link>
+        <Link to={ov?.latest_visit ? `/me/visits/${ov.latest_visit.id}` : "/me/visits"} className="flex items-center gap-3 rounded-3xl border border-sand-200 bg-white p-4 shadow-sm hover:shadow-md">
+          <Stethoscope className="h-7 w-7 shrink-0 text-teal-brand" />
+          <div className="min-w-0 flex-1">
+            <div className="font-extrabold">Last visit</div>
+            <div className="truncate text-sm text-ink-500">{ov?.latest_visit ? `${formatDate(ov.latest_visit.visit_date)} · ${ov.latest_visit.diagnosis || ov.latest_visit.complaint || "Visit note"}` : "No visit notes yet"}</div>
+          </div>
+        </Link>
+      </div>
+
+      <h2 className="-mb-2 text-sm font-extrabold uppercase tracking-wide text-ink-500">X-ray results</h2>
       {!latest ? (
-        <Empty icon={<Hourglass className="h-10 w-10" />} title="No results yet">
+        <Empty icon={<Hourglass className="h-10 w-10" />} title="No X-ray results yet">
           Your results appear here after your doctor has checked your X-ray. If your doctor has already done this, make sure you signed up with the same email they have for you.
         </Empty>
       ) : (
@@ -65,9 +104,9 @@ export default function PatientHome() {
                   <ChevronRight className="h-5 w-5 text-ink-500" />
                 </div>
               )}
-              <FollowupLine fu={latest.followup} />
             </div>
           </Link>
+          <FollowupLine fu={latest.followup} bookHref={followupBooked(latest) ? undefined : `/me/appointments?book=${latest.followup?.due_date}&study=${latest.id}`} />
 
           {rest.length > 0 && (
             <section>

@@ -245,6 +245,12 @@ function FollowupCard({ st, call, busy }: { st: Study; call: Call; busy: boolean
         <Button variant="secondary" disabled={!dirty} busy={busy} onClick={() => call("fu", `/studies/${st.id}/followup`, "PUT", { due_date: date || null, note: note || null }).catch(() => {})}>
           Save follow-up
         </Button>
+        {st.followup?.due_date && !dirty && (
+          <Link to={`/doctor/patients/${st.patient_id}?book=${st.followup.due_date}&study=${st.id}`}
+            className="inline-flex items-center justify-center gap-2 rounded-xl bg-teal-soft px-4 py-2 text-sm font-bold text-teal-brand hover:bg-teal-soft/70">
+            <CalendarClock className="h-4 w-4" /> Book the follow-up appointment
+          </Link>
+        )}
       </div>
     </Card>
   );

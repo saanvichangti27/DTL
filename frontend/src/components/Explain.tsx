@@ -33,7 +33,9 @@ export function SimpleText({ text, kn }: { text: string; kn?: boolean }) {
   return <div className={`text-[15px] leading-relaxed text-ink-700 ${kn ? "lang-kn" : ""}`}>{out}</div>;
 }
 
-export function ExplainPanel({ studyId, large }: { studyId: string; large?: boolean }) {
+/** "Explain simply" + Kannada buttons. Pass studyId (X-ray) or endpoint (e.g. /visits/:id/explain). */
+export function ExplainPanel({ studyId, endpoint, large }: { studyId?: string; endpoint?: string; large?: boolean }) {
+  const url = endpoint ?? `/studies/${studyId}/explain`;
   const [res, setRes] = useState<Explanation | null>(null);
   const [busy, setBusy] = useState<"en" | "kn" | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -42,7 +44,7 @@ export function ExplainPanel({ studyId, large }: { studyId: string; large?: bool
     setBusy(lang);
     setErr(null);
     try {
-      setRes(await api<Explanation>(`/studies/${studyId}/explain`, { body: { lang } }));
+      setRes(await api<Explanation>(url, { body: { lang } }));
     } catch (e) {
       setErr((e as Error).message);
     } finally {
@@ -64,7 +66,7 @@ export function ExplainPanel({ studyId, large }: { studyId: string; large?: bool
       {res && (
         <div className="rounded-2xl border border-ai/20 bg-ai-soft/60 p-4">
           <div className="mb-2 flex flex-wrap items-center gap-2">
-            {res.source === "gemini" ? <AiBadge small /> : <span className="rounded-full bg-sand-200 px-2 py-0.5 text-[11px] font-bold text-ink-700">Care guide</span>}
+            {res.source === "gemini" ? <AiBadge small /> : <span className="rounded-full bg-sand-200 px-2 py-0.5 text-[11px] font-bold text-ink-700">{endpoint ? "Doctor's note" : "Care guide"}</span>}
             {res.notice && <span className="text-xs text-ink-500">{res.notice}</span>}
           </div>
           <SimpleText text={res.text} kn={res.lang === "kn"} />

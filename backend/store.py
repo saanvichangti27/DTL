@@ -3,7 +3,7 @@
 Both stores expose the same small API:
     insert(table, row) / get(table, id) / update(table, id, patch) / delete(table, id)
     find(table, **equals) -> list[row]
-    put_file(path, data, content_type) / get_file(path) -> bytes | None
+    put_file(path, data, content_type) / get_file(path) -> bytes | None / delete_file(path)
 """
 import json
 import threading
@@ -14,7 +14,8 @@ from typing import Any
 
 import config
 
-TABLES = ("users", "patients", "studies")
+TABLES = ("users", "patients", "studies", "appointments", "visits", "prescriptions",
+          "documents", "notifications")
 
 
 def now_iso() -> str:
@@ -86,6 +87,9 @@ class LocalStore:
         p = self.files / path
         return p.read_bytes() if p.exists() else None
 
+    def delete_file(self, path):
+        (self.files / path).unlink(missing_ok=True)
+
 
 class SupabaseStore:
     kind = "supabase"
@@ -127,6 +131,12 @@ class SupabaseStore:
             return self.client.storage.from_(self.bucket).download(path)
         except Exception:
             return None
+
+    def delete_file(self, path):
+        try:
+            self.client.storage.from_(self.bucket).remove([path])
+        except Exception:
+            pass
 
 
 _store = None

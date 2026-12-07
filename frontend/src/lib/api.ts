@@ -173,7 +173,9 @@ export interface Patient {
   gender?: string | null;
   phone?: string | null;
   email?: string | null;
+  address?: string | null;
   notes?: string | null;
+  medical?: Medical;
   user_id?: string | null;
   has_login?: boolean;
   study_count?: number;
@@ -205,4 +207,238 @@ export interface ReportData {
   priors: { id: string; taken_on?: string; finding: string }[];
   generated_at: string;
   disclaimer: string;
+}
+
+// ---------------------------------------------------------------- portal (Phase 1)
+export type AppointmentKind = "consultation" | "follow_up" | "xray" | "procedure";
+export type AppointmentStatus = "booked" | "checked_in" | "completed" | "cancelled" | "no_show";
+
+export interface PatientBrief {
+  id: string;
+  name: string;
+  age?: number | null;
+  gender?: string | null;
+  phone?: string | null;
+}
+
+export interface Appointment {
+  id: string;
+  doctor_id: string;
+  patient_id: string;
+  starts_at: string; // local 'YYYY-MM-DDTHH:MM'
+  ends_at: string;
+  duration_min: number;
+  kind: AppointmentKind;
+  kind_label: string;
+  reason?: string | null;
+  status: AppointmentStatus;
+  booked_by: Role;
+  study_id?: string | null;
+  visit_id?: string | null;
+  cancel_reason?: string | null;
+  is_past: boolean;
+  doctor_name: string;
+  patient?: PatientBrief;
+  created_at: string;
+}
+
+export interface Schedule {
+  days: number[]; // 0 = Monday
+  start: string;
+  end: string;
+  slot_min: number;
+  break_start?: string | null;
+  break_end?: string | null;
+  off_dates: string[];
+}
+
+export interface Vitals {
+  bp_sys?: number | null;
+  bp_dia?: number | null;
+  pulse?: number | null;
+  temp_c?: number | null;
+  spo2?: number | null;
+  weight_kg?: number | null;
+  height_cm?: number | null;
+  pain_score?: number | null;
+}
+
+export interface StudyBrief {
+  id: string;
+  taken_on?: string;
+  body_part: BodyPart;
+  body_part_label: string;
+  status: Study["status"];
+  label: string | null;
+  has_fracture: boolean | null;
+  source: "ai" | "doctor";
+}
+
+export interface Visit {
+  id: string;
+  doctor_id: string;
+  patient_id: string;
+  appointment_id?: string | null;
+  visit_date: string;
+  status: "draft" | "signed";
+  complaint?: string | null;
+  history?: string | null;
+  examination?: string | null;
+  diagnosis?: string | null;
+  plan?: string | null;
+  patient_advice?: string | null;
+  private_note?: string | null;
+  vitals: Vitals;
+  study_ids: string[];
+  addenda: { text: string; at: string; by: string }[];
+  signed_at?: string | null;
+  signed_by?: string | null;
+  doctor_name: string;
+  patient?: PatientBrief;
+  studies?: StudyBrief[];
+  all_studies?: StudyBrief[];
+  prescriptions?: Prescription[];
+  allergies?: Allergy[];
+  created_at: string;
+  updated_at?: string | null;
+}
+
+export interface RxItem {
+  medicine: string;
+  strength?: string | null;
+  form?: string | null;
+  dose: string;
+  frequency: string;
+  duration_days?: number | null;
+  instructions?: string | null;
+}
+
+export interface Prescription {
+  id: string;
+  doctor_id: string;
+  patient_id: string;
+  visit_id?: string | null;
+  items: RxItem[];
+  notes?: string | null;
+  status: "active" | "cancelled";
+  issued_on: string;
+  ends_on?: string | null;
+  doctor_name: string;
+  cancel_reason?: string | null;
+  allergy_warnings?: string[] | null;
+  is_current: boolean;
+  patient?: PatientBrief;
+  allergies?: Allergy[];
+  no_known_allergies?: boolean;
+  diagnosis?: string | null;
+  created_at: string;
+}
+
+export interface Allergy {
+  substance: string;
+  reaction?: string | null;
+  severity?: "mild" | "moderate" | "severe" | null;
+}
+
+export interface EmergencyContact {
+  name?: string | null;
+  relation?: string | null;
+  phone?: string | null;
+}
+
+export interface Medical {
+  blood_group?: string | null;
+  allergies?: Allergy[];
+  no_known_allergies?: boolean;
+  conditions?: string[];
+  surgeries?: string[];
+  medications?: { name: string; dose?: string | null; frequency?: string | null }[];
+  emergency_contact?: EmergencyContact | null;
+  updated_by?: string;
+  updated_at?: string;
+}
+
+export type DocCategory = "lab_report" | "imaging" | "discharge" | "prescription" | "other";
+
+export interface DocumentRec {
+  id: string;
+  patient_id: string;
+  uploaded_by: string;
+  uploader_role: Role;
+  uploader_name?: string;
+  category: DocCategory;
+  category_label: string;
+  title: string;
+  doc_date?: string | null;
+  notes?: string | null;
+  content_type: string;
+  size_bytes?: number;
+  url: string;
+  patient?: PatientBrief;
+  created_at: string;
+}
+
+export type VitalsRow = Vitals & { date: string; visit_id: string };
+
+export interface Chart {
+  medical: Medical;
+  address?: string | null;
+  appointments: Appointment[];
+  visits: Visit[];
+  prescriptions: Prescription[];
+  documents: DocumentRec[];
+  vitals: VitalsRow[];
+}
+
+export interface PortalMeta {
+  appointment_kinds: { id: AppointmentKind; label: string }[];
+  document_categories: { id: DocCategory; label: string }[];
+  medicines: string[];
+  forms: string[];
+  frequencies: string[];
+  default_schedule: Schedule;
+  book_ahead_days: number;
+  max_upload_mb: number;
+}
+
+export interface Notification {
+  id: string;
+  kind: string;
+  title: string;
+  body?: string | null;
+  link?: string | null;
+  read_at?: string | null;
+  created_at: string;
+}
+
+export interface DoctorSummary {
+  today: string;
+  appointments_today: Appointment[];
+  pending_reviews: number;
+  draft_visits: Visit[];
+  week: { date: string; count: number }[];
+  patient_uploads: DocumentRec[];
+  patient_count: number;
+}
+
+export interface MyRecord {
+  id: string;
+  name: string;
+  age?: number | null;
+  gender?: string | null;
+  phone?: string | null;
+  email?: string | null;
+  address?: string | null;
+  doctor_name: string;
+  medical: Medical;
+  vitals: VitalsRow[];
+  documents: DocumentRec[];
+  current_medicines: (RxItem & { issued_on: string; ends_on?: string | null })[];
+}
+
+export interface MyOverview {
+  records: { id: string; doctor_id: string; doctor_name: string }[];
+  upcoming: Appointment[];
+  latest_visit: Visit | null;
+  current_prescriptions: Prescription[];
 }
