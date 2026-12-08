@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>DTL-XRay – Design Thinking Lab Poster</title>
+<!-- A2 portrait poster (420 × 594 mm). To edit names/USNs, change the text in the header below,
+     then open this file in Chrome → Print → "Save as PDF", paper size A2, margins None, background graphics ON. -->
+<style>
+  @page { size: 420mm 594mm; margin: 0; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body { width: 420mm; height: 594mm; background: #4472C4; padding: 5mm; font-family: "Bookman Old Style", "Georgia", serif; color: #111; font-size: 13.2pt; line-height: 1.32;
+         -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  header { background: #fff; border: 1.2mm solid #1f2a5c; height: 52mm; position: relative; display: flex; align-items: center; padding: 0 6mm; }
+  header .logo { width: 40mm; height: 40mm; }
+  header .mid { flex: 1; text-align: center; padding-right: 58mm; padding-left: 4mm; }
+  header h1 { margin: 0; color: #1F2A5C; font-family: "Verdana", sans-serif; font-size: 25pt; }
+  header .title { color: #8B3A0E; font-family: "Verdana", sans-serif; font-weight: 700; font-size: 21pt; margin: 2mm 0 1.5mm; }
+  header .names { color: #1F2A5C; font-size: 15pt; line-height: 1.35; }
+  header .tag { position: absolute; right: 7mm; top: 6mm; text-align: center; width: 55mm; }
+  header .tag i { color: #5b3f8c; font-size: 15pt; }
+  header .theme { color: #8B3A0E; font-family: "Verdana", sans-serif; font-weight: 700; font-size: 19pt; margin-top: 3mm; }
+  main { display: grid; grid-template-columns: 1fr 1fr; gap: 3mm; margin-top: 3mm; height: calc(594mm - 10mm - 55mm); }
+  .col { background: #fff; border: 0.6mm solid #333; border-radius: 6mm; padding: 4mm 4.5mm; display: flex; flex-direction: column; gap: 2.2mm; overflow: hidden; }
+  h2 { margin: 0 0 1.6mm; background: #FFC000; border: 0.4mm solid #333; text-align: center; font-family: "Comic Sans MS", "Segoe UI", sans-serif; font-size: 17pt; color: #1F2A5C; padding: 0.8mm 0; }
+  p { margin: 0 0 1.5mm; text-align: justify; }
+  ul { margin: 0; padding-left: 6mm; }
+  li { margin-bottom: 0.8mm; text-align: justify; }
+  b.t { color: #0f766e; }
+  img { display: block; max-width: 100%; }
+  .shot { border: 0.4mm solid #cbd5e1; border-radius: 2mm; }
+  .cap { text-align: center; font-size: 11pt; font-style: italic; color: #334155; margin-top: 0.8mm; }
+  .row { display: flex; gap: 2.5mm; align-items: flex-start; }
+  table { border-collapse: collapse; width: 100%; font-size: 11.6pt; line-height: 1.22; }
+  th { background: #0f766e; color: #fff; text-align: left; padding: 1mm 1.6mm; }
+  td { border: 0.3mm solid #cbd5e1; padding: 0.9mm 1.6mm; vertical-align: top; }
+  tr:nth-child(even) td { background: #f0fdfa; }
+  .ps { font-size: 13.6pt; font-style: italic; background: #fdf8f1; border-left: 1.5mm solid #8B3A0E; padding: 1.5mm 3mm; margin-bottom: 1.5mm; }
+  .refs { font-size: 10.5pt; line-height: 1.25; padding-left: 7mm; }
+  .refs li { margin-bottom: 0.4mm; text-align: left; }
+  .pill { display: inline-block; background: #0f766e; color: #fff; border-radius: 3mm; padding: 0.6mm 2.4mm; font-size: 11.5pt; margin: 0.6mm 0.4mm; font-family: "Segoe UI", sans-serif; }
+  .pill.o { background: #8B3A0E; }
+  .pill.v { background: #6d28d9; }
+</style></head><body>
+
+<header>
+  <img class="logo" src="poster_assets/rvce_logo.png" alt="RV College of Engineering logo">
+  <div class="mid">
+    <h1>RV College of Engineering, Bengaluru – 560059.</h1>
+    <div class="title">Title: DTL-XRay – AI-Assisted Clinic &amp; Bone X-Ray Care Portal</div>
+    <div class="names">[Student Name 1] | [Student Name 2] | [Student Name 3] | [Student Name 4] | [Student Name 5]<br>
+      [USN 1] | [USN 2] | [USN 3] | [USN 4] | [USN 5]</div>
+  </div>
+  <div class="tag"><i>Go, change the world</i><div class="theme">Theme: Healthcare</div></div>
+</header>
+
+<main>
+<!-- ============ LEFT COLUMN ============ -->
+<div class="col">
+  <section>
+    <h2>Introduction</h2>
+    <p>Wrist, elbow and shoulder fractures are among the most common reasons people visit an orthopaedic clinic. Diagnosis depends on a doctor reading an X-ray, and recovery depends on the patient following weeks of home care. <b class="t">DTL-XRay</b> is a web portal for a small clinic that puts an explainable <b>YOLOv8</b> fracture detector inside the doctor's daily workflow (schedule, visit notes, prescriptions) and gives patients a mobile app with care checklists, reminders and explanations in <b>English and ಕನ್ನಡ</b>.</p>
+  </section>
+  <section>
+    <h2>Problem Definition</h2>
+    <div class="ps">How might we help a busy orthopaedic doctor read X-rays more reliably and manage patients efficiently, while helping patients understand and follow their recovery at home?</div>
+    <ul>
+      <li><b>Missed fractures:</b> 30–40 X-rays a day; subtle fractures slip past a tired reader. Most small clinics have no radiologist.</li>
+      <li><b>Black-box AI is not trusted:</b> doctors want to see <i>where</i> the AI looked.</li>
+      <li><b>Patients forget advice</b>, can't read English reports and miss follow-ups.</li>
+      <li><b>Paper records, phone bookings</b> and no allergy check on prescriptions.</li>
+    </ul>
+  </section>
+  <section>
+    <h2>Objectives</h2>
+    <ul>
+      <li>Train a <b>YOLOv8s</b> model for wrist, elbow and shoulder fractures with an <b>F2-tuned</b> threshold (catch more fractures).</li>
+      <li>Explain the AI with an <b>EigenCAM heatmap</b>; the doctor confirms, edits or rejects.</li>
+      <li>Give patients <b>doctor-approved care plans</b>, daily checklists and red flags, explained in English / Kannada via <b>Gemini</b>.</li>
+      <li>Build a complete clinic workflow: <b>scheduling, visit notes, prescriptions with allergy check, documents, reminders</b>.</li>
+      <li>Safety by design: role-based access, locked signed records, <b>no AI medicine suggestions</b>.</li>
+    </ul>
+  </section>
+  <section style="flex:1;display:flex;flex-direction:column;justify-content:space-between">
+    <h2>Methodology</h2>
+    <div class="row">
+      <div style="width:52%"><img src="poster_assets/f_method.png" alt="Methodology flowchart"><div class="cap">Design-thinking driven development flow</div></div>
+      <div style="width:48%"><img src="poster_assets/f_xray.png" alt="X-ray review flowchart"><div class="cap">X-ray review: doctor stays in the loop</div></div>
+    </div>
+    <img src="poster_assets/f_arch.png" alt="System architecture" style="margin-top:1.5mm"><div class="cap">Three-tier system architecture</div>
+  </section>
+</div>
+
+<!-- ============ RIGHT COLUMN ============ -->
+<div class="col">
+  <section>
+    <h2>Tools used</h2>
+    <table>
+      <tr><th style="width:27%">Layer</th><th>Tools</th></tr>
+      <tr><td>Frontend</td><td>React 18, TypeScript, Vite, Tailwind CSS</td></tr>
+      <tr><td>Backend</td><td>Python, FastAPI, Pydantic, JWT, scrypt</td></tr>
+      <tr><td>AI detection</td><td>Ultralytics YOLOv8s, PyTorch, OpenCV, EigenCAM</td></tr>
+      <tr><td>AI language</td><td>Google Gemini 2.5 Flash (English / Kannada)</td></tr>
+      <tr><td>Data &amp; training</td><td>~12,000 X-rays (Bone Fracture Detection + GRAZPEDWRI-DX), Kaggle T4 GPU</td></tr>
+      <tr><td>Storage</td><td>Supabase (PostgreSQL + private storage)</td></tr>
+    </table>
+  </section>
+  <section>
+    <h2>Results and Discussions</h2>
+    <div class="row">
+      <div style="width:62%"><img class="shot" src="poster_assets/review.jpg" alt="X-ray review screen with heatmap"><div class="cap">Doctor's X-ray review: EigenCAM heatmap, AI finding, decision</div></div>
+      <div style="width:19%"><img class="shot" src="poster_assets/p_home.jpg" alt="Patient home"><div class="cap">Patient home</div></div>
+      <div style="width:19%"><img class="shot" src="poster_assets/p_study.jpg" alt="Patient X-ray result"><div class="cap">Result + checklist</div></div>
+    </div>
+    <div class="row" style="margin-top:1.2mm">
+      <div style="width:62%"><img class="shot" src="poster_assets/schedule.jpg" alt="Doctor schedule"><div class="cap">Doctor's schedule with daily stats and one-click actions</div></div>
+      <div style="width:19%"><img class="shot" src="poster_assets/p_notifs.jpg" alt="Notifications"><div class="cap">Reminders</div></div>
+      <div style="width:19%"><img class="shot" src="poster_assets/p_medicines.jpg" alt="Medicines"><div class="cap">Medicines</div></div>
+    </div>
+    <ul style="margin-top:1.5mm">
+      <li><b>Allergy check:</b> prescribing Amoxicillin to a penicillin-allergic patient raises an instant warning that must be acknowledged.</li>
+      <li><b>All functional tests passed:</b> slot booking &amp; double-booking rejection, draft → signed (locked) notes, allergy warning, signed file links, cross-doctor access denied, reminders without duplicates.</li>
+      <li>Heatmaps let the doctor verify the AI in seconds; suspected fractures are sorted first. The doctor's decision is always final and both are recorded.</li>
+      <li>Patients get results only after review, in plain English or Kannada, with a daily checklist and follow-up booking.</li>
+    </ul>
+  </section>
+  <section>
+    <h2>Conclusions</h2>
+    <p>Starting from empathy with doctors and patients, we built an explainable, doctor-in-the-loop fracture review and wrapped it in a complete clinic portal. It shortens the doctor's workflow, adds a safety net for subtle fractures and allergies, and keeps patients engaged in their recovery. <b>Next:</b> messaging, SMS/WhatsApp reminders, more body parts and Indian languages, and a clinical pilot.</p>
+  </section>
+  <section>
+    <h2>Outcome of the work</h2>
+    <span class="pill">Product Development</span> working full-stack prototype, ready for a clinic pilot &nbsp;
+    <span class="pill o">Publication</span> planned paper on doctor-in-the-loop explainable fracture detection
+  </section>
+  <section>
+    <h2>References</h2>
+    <ol class="refs">
+      <li>G. Jocher et al., "Ultralytics YOLOv8," 2023. docs.ultralytics.com</li>
+      <li>R. Ju, W. Cai, "Fracture detection in pediatric wrist trauma X-ray images using YOLOv8," <i>Sci. Rep.</i> 13, 2023.</li>
+      <li>E. Nagy et al., "A pediatric wrist trauma X-ray dataset (GRAZPEDWRI-DX)," <i>Sci. Data</i> 9, 2022.</li>
+      <li>M. B. Muhammad, M. Yeasin, "Eigen-CAM," IJCNN, 2020.</li>
+      <li>Roboflow Universe, "Bone Fracture Detection (YOLOv8) dataset."</li>
+    </ol>
+  </section>
+</div>
+</main>
+</body></html>
