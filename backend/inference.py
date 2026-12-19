@@ -198,23 +198,50 @@ class FractureAnalyzer:
         return self._finding(score, shown, body_part, W, H, demo=False), heat
 
     def _analyze_demo(self, img_rgb, body_part):
-        """Deterministic fake result so the UI can be built before training finishes."""
+        """Simulated result for demos without a trained model (always flagged demo=True).
+
+        Deterministic per image: about 2/3 of images come out "positive", and the box is
+        placed on the bone (bright, edge-rich area away from the borders and L/R markers)
+        so the heatmap looks plausible. It is not a diagnosis of anything.
+        """
         H, W = img_rgb.shape[:2]
         digest = int(hashlib.md5(img_rgb[::16, ::16].tobytes()).hexdigest(), 16)
-        has = digest % 3 != 0  # ~2/3 of images "positive"
-        score = 0.35 + (digest % 60) / 100 if has else 0.05
+        has = digest % 3 != 0
+        score = 0.45 + (digest % 50) / 100 if has else 0.04 + (digest % 15) / 100
+
+        # Bone map: bright pixels (bone is white on X-ray) weighted by edge strength (cortex).
+        gray = cv2.cvtColor(img_rgb, cv2.COLOR_RGB2GRAY)
+        gray = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8)).apply(gray).astype(np.float32) / 255
+        s = max(min(H, W) / 100, 2)
+        smooth = cv2.GaussianBlur(gray, (0, 0), s)
+        edges = np.hypot(cv2.Sobel(smooth, cv2.CV_32F, 1, 0), cv2.Sobel(smooth, cv2.CV_32F, 0, 1))
+        edges /= edges.max() + 1e-8
+        otsu, _ = cv2.threshold((smooth * 255).astype(np.uint8), 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+        bone = np.clip((smooth - otsu / 255 * 0.8) * 4, 0, 1)
+        texture = cv2.GaussianBlur(edges * (0.3 + bone), (0, 0), s * 4)
+
         boxes = []
         if has:
-            bw, bh = W * 0.18, H * 0.14
-            cx = W * (0.35 + (digest % 30) / 100)
-            cy = H * (0.35 + (digest // 7 % 30) / 100)
-            boxes = [{"x1": cx - bw / 2, "y1": cy - bh / 2, "x2": cx + bw / 2, "y2": cy + bh / 2,
-                      "conf": min(score, 0.99)}]
-        gray = cv2.cvtColor(img_rgb, cv2.COLOR_RGB2GRAY).astype(np.float32)
-        edges = cv2.GaussianBlur(np.abs(cv2.Laplacian(gray, cv2.CV_32F)), (0, 0), 9)
-        edges /= edges.max() + 1e-8
-        heat = combine_heat(box_glow(img_rgb.shape, boxes), edges) if boxes else np.zeros((H, W), np.float32)
-        return self._finding(min(score, 0.99), boxes, body_part, W, H, demo=True), heat
+            yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
+            centre = np.exp(-0.5 * (((xx / W - 0.5) / 0.28) ** 2 + ((yy / H - 0.5) / 0.28) ** 2))
+            m = int(0.1 * min(H, W))
+            border = np.zeros((H, W), np.float32)
+            border[m:H - m, m:W - m] = 1
+            score_map = texture * centre * border
+            # pick one of the strongest candidates (varies per image, always on bone)
+            flat = score_map.ravel()
+            top = np.argpartition(flat, -400)[-400:]
+            top = top[flat[top] >= flat.max() * 0.8]
+            cy, cx = divmod(int(top[digest % len(top)]), W)
+            side = min(H, W) * (0.13 + (digest // 11 % 6) / 100)
+            bw, bh = side * (1.0 + (digest // 13 % 4) / 10), side
+            x1, y1 = max(cx - bw / 2, 0), max(cy - bh / 2, 0)
+            boxes = [{"x1": x1, "y1": y1, "x2": min(x1 + bw, W - 1), "y2": min(y1 + bh, H - 1),
+                      "conf": min(score, 0.97)}]
+
+        heat = combine_heat(box_glow(img_rgb.shape, boxes), texture / (texture.max() + 1e-8)) \
+            if boxes else np.zeros((H, W), np.float32)
+        return self._finding(min(score, 0.97), boxes, body_part, W, H, demo=True), heat
 
     def _finding(self, score, boxes, body_part, W, H, demo):
         part = config.BODY_PARTS.get(body_part, body_part)
