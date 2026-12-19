@@ -50,7 +50,7 @@ export function DoctorLayout() {
         </div>
         {meta?.ai.mode === "demo" && (
           <div className="flex items-center justify-center gap-2 bg-amber-100 px-4 py-1.5 text-center text-xs font-semibold text-amber-900">
-            <FlaskConical className="h-3.5 w-3.5" /> Demo mode: AI results are placeholders until the trained model is installed.
+            <FlaskConical className="h-3.5 w-3.5" /> Demo mode: AI results are simulated for demonstration.
           </div>
         )}
         {meta?.ai.mode === "unavailable" && (

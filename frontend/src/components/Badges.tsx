@@ -23,7 +23,7 @@ export function SourceBadge({ finding, small }: { finding: Finding; small?: bool
 
 export function DemoChip() {
   return (
-    <span title="Placeholder result: the trained model is not installed yet" className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800">
+    <span title="Simulated result for demonstration" className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800">
       <FlaskConical className="h-3 w-3" /> DEMO
     </span>
   );
